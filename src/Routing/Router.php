@@ -25,12 +25,12 @@ class Router
      *
      * @var array
      */
-    protected static $mvcComponents = [];
+    protected $mvcComponents = [];
 
     /**
-     * @var Loader
+     * @var Loader|null
      */
-    protected static $loader;
+    protected $loader = null;
 
     /**
      * @var string
@@ -109,8 +109,8 @@ class Router
         }
 
         foreach ($routeTypes as $routeType) {
-            if ($this->isRequest($routeType) && !empty(static::$mvcComponents[$routeType])) {
-                foreach (static::$mvcComponents[$routeType] as $mvcComponent) {
+            if ($this->isRequest($routeType) && !empty($this->mvcComponents[$routeType])) {
+                foreach ($this->mvcComponents[$routeType] as $mvcComponent) {
                     $this->dispatch($mvcComponent, $routeType);
                 }
             }
@@ -188,7 +188,7 @@ class Router
      * @param array $mvcComponent Model-View-Controller triads for all registered routes.
      * @param string $routeType Route Type.
      *
-     * @return void
+     * @return mixed
      */
     protected function dispatch($mvcComponent, $routeType)
     {
@@ -210,19 +210,18 @@ class Router
             }
         }
         try {
-            if (!isset(self::$loader)) {
+            if ($this->loader === null) {
                 $boostrap = new $this->boostrap();
-                self::$loader = new Loader($boostrap);
+                $this->loader = new Loader($boostrap);
             }
 
-            $Loader = self::$loader;
-        } catch (LoaderException $e) {
-            die($e->getMessage());
-        } catch (Exception $e) {
-            die($e->getMessage());
+            $Loader = $this->loader;
+        } catch (LoaderException | Exception $e) {
+            wp_die(esc_html($e->getMessage()));
+            return;
         }
 
-        @list($controller, $action) = explode('@', $mvcComponent['controller']);
+        [$controller, $action] = array_pad(explode('@', $mvcComponent['controller'], 2), 2, null);
         $Controller = $Loader->loadController($controller, '\\');
 
         if (method_exists($Controller, 'start')) {
@@ -296,7 +295,7 @@ class Router
         }
 
         $this->currentController = $this->buildControllerUniqueId($controller);
-        static::$mvcComponents[$this->routeTypeToRegister][$this->currentController] = ['controller' => $controller];
+        $this->mvcComponents[$this->routeTypeToRegister][$this->currentController] = ['controller' => $controller];
 
         return $this;
     }
@@ -314,10 +313,8 @@ class Router
      */
     public function buildControllerUniqueId($controller)
     {
-        $prefix = mt_rand() . '_';
-
         if (is_string($controller)) {
-            return $prefix . $controller;
+            return $controller;
         }
 
         if (is_object($controller)) {
@@ -329,12 +326,12 @@ class Router
 
         if (is_object($controller[0])) {
             // Object Class Calling.
-            return $prefix . spl_object_hash($controller[0]) . $controller[1];
+            return spl_object_hash($controller[0]) . $controller[1];
         }
 
         if (is_string($controller[0])) {
             // Static Calling.
-            return $prefix . $controller[0] . '::' . $controller[1];
+            return $controller[0] . '::' . $controller[1];
         }
     }
 
@@ -352,7 +349,7 @@ class Router
         }
 
         $this->currentController = $this->buildControllerUniqueId($shortcode);
-        static::$mvcComponents[$this->routeTypeToRegister][$this->currentController] = ['controller' => $shortcode];
+        $this->mvcComponents[$this->routeTypeToRegister][$this->currentController] = ['controller' => $shortcode];
         return $this;
     }
 

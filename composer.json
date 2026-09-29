@@ -12,6 +12,6 @@
     ],
     "require": {
         "php": ">=8.1",
-        "dframe/dframe": "^4.2"
+        "dframe/dframe": ">=4.2"
     }
 }

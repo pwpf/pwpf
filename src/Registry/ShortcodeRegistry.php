@@ -25,9 +25,9 @@ class ShortcodeRegistry
      *
      * @var array
      */
-    protected static $mvcComponents = [];
+    protected $mvcComponents = [];
 
-    protected static Loader $loader;
+    protected ?Loader $loader = null;
 
     /**
      * @var string
@@ -104,8 +104,8 @@ class ShortcodeRegistry
             return;
         }
         foreach ($routeTypes as $routeType) {
-            if ($this->isRequest($routeType) && !empty(static::$mvcComponents[$routeType])) {
-                foreach (static::$mvcComponents[$routeType] as $mvcComponent) {
+            if ($this->isRequest($routeType) && !empty($this->mvcComponents[$routeType])) {
+                foreach ($this->mvcComponents[$routeType] as $mvcComponent) {
                     $this->dispatch($mvcComponent, $routeType);
                 }
             }
@@ -180,7 +180,7 @@ class ShortcodeRegistry
      * @param array $mvcComponent Model-View-Controller triads for all registered routes.
      * @param string $routeType Route Type.
      *
-     * @return void
+     * @return mixed
      */
     protected function dispatch($mvcComponent, $routeType)
     {
@@ -200,19 +200,18 @@ class ShortcodeRegistry
             }
         }
         try {
-            if (!isset(self::$loader)) {
+            if ($this->loader === null) {
                 $boostrap = new $this->boostrap();
-                self::$loader = new Loader($boostrap);
+                $this->loader = new Loader($boostrap);
             }
 
-            $loader = self::$loader;
-        } catch (LoaderException $e) {
-            die($e->getMessage());
-        } catch (Exception $e) {
-            die($e->getMessage());
+            $loader = $this->loader;
+        } catch (LoaderException | Exception $e) {
+            wp_die(esc_html($e->getMessage()));
+            return;
         }
 
-        @(list($shortcode, $action) = explode('@', $mvcComponent['shortcode']));
+        [$shortcode, $action] = array_pad(explode('@', $mvcComponent['shortcode'], 2), 2, null);
         $loadShortcode = $loader->loadController($shortcode, '\\');
 
         if (method_exists($loadShortcode, 'start')) {
@@ -285,7 +284,7 @@ class ShortcodeRegistry
         }
 
         $this->currentShortcode = $this->buildShortcodeUniqueId($shortcode);
-        static::$mvcComponents[$this->routeTypeToRegister][$this->currentShortcode] = ['shortcode' => $shortcode];
+        $this->mvcComponents[$this->routeTypeToRegister][$this->currentShortcode] = ['shortcode' => $shortcode];
         return $this;
     }
 
@@ -302,9 +301,8 @@ class ShortcodeRegistry
      */
     public function buildShortcodeUniqueId($shortcode)
     {
-        $prefix = mt_rand() . '_';
         if (is_string($shortcode)) {
-            return $prefix . $shortcode;
+            return $shortcode;
         }
         if (is_object($shortcode)) {
             // Closures are currently implemented as objects.
@@ -314,11 +312,11 @@ class ShortcodeRegistry
         }
         if (is_object($shortcode[0])) {
             // Object Class Calling.
-            return $prefix . spl_object_hash($shortcode[0]) . $shortcode[1];
+            return spl_object_hash($shortcode[0]) . $shortcode[1];
         }
         if (is_string($shortcode[0])) {
             // Static Calling.
-            return $prefix . $shortcode[0] . '::' . $shortcode[1];
+            return $shortcode[0] . '::' . $shortcode[1];
         }
     }
 
