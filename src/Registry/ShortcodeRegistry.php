@@ -27,6 +27,10 @@ class ShortcodeRegistry
      */
     protected $mvcComponents = [];
 
+
+    /**
+     * @var Loader|null
+     */
     protected ?Loader $loader = null;
 
     /**
@@ -39,7 +43,7 @@ class ShortcodeRegistry
      */
     public $currentShortcode;
     /**
-     * @var false|mixed
+     * @var object|class-string|false
      */
     public $boostrap;
     /**
@@ -49,10 +53,14 @@ class ShortcodeRegistry
 
     /**
      * Constructor
+     *
+     * @param object|class-string|false $boostrap Application instance or legacy class name.
+     * @param Loader|null $loader Shared application loader for this request.
      */
-    public function __construct($boostrap = false)
+    public function __construct($boostrap = false, ?Loader $loader = null)
     {
         $this->boostrap = $boostrap;
+        $this->loader = $loader;
         $this->registerHookCallbacks();
     }
 
@@ -201,8 +209,21 @@ class ShortcodeRegistry
         }
         try {
             if ($this->loader === null) {
-                $boostrap = new $this->boostrap();
-                $this->loader = new Loader($boostrap);
+                $bootstrap = $this->boostrap;
+                if (!is_object($bootstrap)) {
+                    if (!is_string($bootstrap) || !class_exists($bootstrap)) {
+                        throw new \InvalidArgumentException('Pass a bootstrap instance or an existing bootstrap class name.');
+                    }
+
+                    $class = new \ReflectionClass($bootstrap);
+                    if (!$class->isInstantiable() || $class->getConstructor()?->getNumberOfRequiredParameters() > 0) {
+                        throw new \InvalidArgumentException("Cannot create {$bootstrap} without arguments. Pass a bootstrap instance.");
+                    }
+
+                    $bootstrap = new $bootstrap();
+                }
+
+                $this->loader = new Loader($bootstrap);
             }
 
             $loader = $this->loader;
